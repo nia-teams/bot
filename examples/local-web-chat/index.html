@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Web Chat · @nia-teams/bot</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #252821; background: #f4f4ef; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(100% - 2rem, 48rem); margin: 2rem auto; }
+  h1 { margin: .15rem 0 .4rem; font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.1; letter-spacing: -.04em; }
+  p { margin: .4rem 0; }
+  small, .muted, #connection { color: #52564e; }
+  .eyebrow { letter-spacing: .12em; text-transform: uppercase; font-size: .75rem; font-weight: 700; }
+  .panel { margin-top: 1.3rem; background: #fff; border: 1px solid #dcded5; border-radius: 1rem; overflow: hidden; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; padding: .8rem; gap: .5rem; flex-wrap: wrap; border-bottom: 1px solid #e5e6df; }
+  nav, .actions { display: flex; gap: .45rem; align-items: center; }
+  button, input, textarea { font: inherit; }
+  button { border: 1px solid #d4d8cd; background: #fff; color: #252821; border-radius: .6rem; padding: .45rem .75rem; cursor: pointer; }
+  button[aria-pressed="true"], button[type="submit"] { background: #294138; color: #fff; border-color: #294138; }
+  button:disabled { opacity: .55; cursor: wait; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #4c7963; outline-offset: 2px; }
+  #timeline { height: clamp(14rem, 42vh, 28rem); overflow-y: auto; margin: 0; padding: 1rem; list-style: none; display: flex; flex-direction: column; gap: .75rem; }
+  #timeline li { width: fit-content; max-width: 90%; border-radius: .75rem; padding: .65rem .85rem; background: #edf0e9; }
+  #timeline li.bot { background: #e2eee8; border: 1px solid #cfdfd5; }
+  #timeline li.user { align-self: flex-end; }
+  #timeline li p { margin: .1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .message-media { display: block; max-width: min(100%, 25rem); max-height: 18rem; margin-top: .4rem; }
+  audio.message-media { width: min(70vw, 21rem); }
+  .media-link { display: inline-block; margin-top: .4rem; padding: .2rem .5rem; border-radius: .4rem; background: #fff; overflow-wrap: anywhere; }
+  .card { margin-top: .4rem; padding: .65rem; border: 1px solid #b6cdc0; border-radius: .45rem; background: #f7faf8; overflow-wrap: anywhere; }
+  .card dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; margin: .45rem 0; }
+  .card dd { margin: 0; }
+  #pending { display: block; padding: .25rem .85rem .5rem; }
+  #pending:empty { display: none; }
+  form { display: grid; gap: .6rem; padding: .85rem; border-top: 1px solid #e5e6df; }
+  label { display: grid; gap: .2rem; font-size: .9rem; font-weight: 600; }
+  input, textarea { border: 1px solid #d4d8cd; padding: .45rem .65rem; border-radius: .55rem; width: 100%; color: inherit; background: #fff; }
+  input { max-width: 18rem; }
+  textarea { resize: vertical; }
+  .actions { justify-content: flex-end; }
+  #feedback { margin-right: auto; font-size: .85rem; color: #8c2d2d; }
+  #feedback:empty { display: none; }
+  [hidden] { display: none !important; }
+  footer { margin-top: .75rem; font-size: .85rem; }
+  @media (max-width: 500px) { main { margin-top: 1rem; } .actions { flex-wrap: wrap; } #feedback { width: 100%; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow muted">@nia-teams/bot · Local demo</p>
+    <h1>Web Chat</h1>
+    <p id="hint" class="muted">The bot can respond to any message in this private chat.</p>
+  </header>
+  <section class="panel" aria-label="Chat room">
+    <div class="toolbar">
+      <nav aria-label="Choose a room">
+        <button type="button" data-room="dm-default" aria-pressed="true">Private Chat</button>
+        <button type="button" data-room="group-demo" aria-pressed="false">Group Chat</button>
+      </nav>
+      <small id="connection" role="status">Connecting…</small>
+    </div>
+    <ul id="timeline" role="log" aria-label="Messages" aria-relevant="additions"></ul>
+    <small id="pending" role="status"></small>
+    <form id="composer">
+      <label>Sender name <input name="sender" maxlength="64" required value="You" autocomplete="nickname"></label>
+      <label>Message <textarea name="content" rows="2" maxlength="4000" placeholder="Ask the agent to create a note in your workspace."></textarea></label>
+      <label>Attachment (optional, up to 5 MiB) <input type="file" name="attachment"></label>
+      <div class="actions">
+        <span id="feedback" role="status"></span>
+        <button id="mention" type="button" hidden>@bot</button>
+        <button type="submit">Send</button>
+      </div>
+    </form>
+  </section>
+  <footer class="muted">This room's files live under <code>/workspace</code> (by default <code>.local-web-chat/workspaces/<span id="room-path">dm-default</span></code> on disk). Chat history and temporary media reset when the demo stops. Run this demo only on a trusted machine: the agent shell runs directly on the host.</footer>
+</main>
+<script>
+  const timeline = document.querySelector('#timeline');
+  const form = document.querySelector('#composer');
+  const sender = form.elements.namedItem('sender');
+  const content = form.elements.namedItem('content');
+  const fileInput = form.elements.namedItem('attachment');
+  const pendingStatus = document.querySelector('#pending');
+  const pending = new Map();
+  const mentionPattern = /@bot(?![a-zA-Z0-9_-])/i;
+  const feedback = document.querySelector('#feedback');
+  const connection = document.querySelector('#connection');
+  const mention = document.querySelector('#mention');
+  const submit = form.querySelector('[type=submit]');
+  let room, stream;
+  function element(tag, value) {
+    const node = document.createElement(tag);
+    if (value !== undefined) node.textContent = value;
+    return node;
+  }
+  function safeUrl(value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'http:' || url.protocol === 'https:') return url;
+    } catch { /* Invalid links are not rendered. */ }
+  }
+  function link(url, label) {
+    const anchor = element('a', label);
+    anchor.href = url.href;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    return anchor;
+  }
+  function renderCard(card) {
+    const box = element('div');
+    box.className = 'card';
+    box.append(element('strong', card.title), element('p', card.body));
+    if (card.fields?.length) {
+      const fields = element('dl');
+      for (const { label, value } of card.fields) fields.append(element('dt', label), element('dd', value));
+      box.append(fields);
+    }
+    const url = safeUrl(card.linkUrl);
+    if (url) box.append(link(url, card.linkLabel || url.hostname));
+    return box;
+  }
+  function renderMedia(parent, type, media) {
+    const url = safeUrl(media.url);
+    if (!url) return;
+    const local = url.origin === location.origin;
+    // Keep previews and players same-origin; remote media is an explicit link.
+    if (local && ['image', 'audio', 'video'].includes(type)) {
+      const preview = element(type === 'image' ? 'img' : type);
+      preview.className = 'message-media';
+      if (type === 'image') { preview.alt = media.name; preview.loading = 'lazy'; }
+      else { preview.controls = true; preview.preload = 'metadata'; }
+      preview.src = url.href;
+      parent.append(preview);
+    }
+    const size = media.size === undefined ? '' : media.size < 1024 ? ` · ${media.size} B` : ` · ${(media.size / 1024).toFixed(1)} KiB`;
+    const download = link(url, `${local ? 'Download' : 'Open'} ${media.name}${size}`);
+    download.className = 'media-link';
+    if (local) download.download = media.name;
+    parent.append(download);
+  }
+  function showPending() {
+    pendingStatus.textContent = pending.has(room) ? 'Waiting for @bot…' : '';
+  }
+  function stopWaiting(id, request) {
+    if (!request || pending.get(id) !== request) return;
+    clearTimeout(request.timer);
+    pending.delete(id);
+    showPending();
+  }
+  function render(item) {
+    const li = element('li');
+    li.className = item.origin === 'assistant' ? 'bot' : 'user';
+    li.append(element('small', `${item.userName} · ${new Date(item.sendTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
+    if (item.card) li.append(renderCard(item.card));
+    else {
+      if (!item.media || item.origin === 'user') li.append(element('p', item.content));
+      if (item.media) renderMedia(li, item.contentType, item.media);
+    }
+    timeline.append(li);
+    while (timeline.childElementCount > 100) timeline.firstElementChild.remove();
+    timeline.scrollTop = timeline.scrollHeight;
+    const waiting = pending.get(room);
+    if (item.origin === 'assistant' && waiting && item.sendTime >= waiting.start) stopWaiting(room, waiting);
+  }
+  function encodeFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(new Error('Could not read the attachment.'));
+      reader.readAsDataURL(file);
+    });
+  }
+  function switchRoom(id) {
+    if (room === id) return;
+    if (stream) stream.close();
+    room = id;
+    showPending();
+    timeline.replaceChildren();
+    for (const button of document.querySelectorAll('[data-room]')) button.setAttribute('aria-pressed', button.dataset.room === id);
+    const group = id === 'group-demo';
+    mention.hidden = !group;
+    document.querySelector('#hint').textContent = group ? 'Add @bot to request a reply. Other messages are saved as context without waking the bot.' : 'The bot can respond to any message in this private chat.';
+    document.querySelector('#room-path').textContent = id;
+    feedback.textContent = '';
+    connection.textContent = 'Connecting…';
+    const current = stream = new EventSource(`/api/rooms/${id}/stream`);
+    current.onopen = () => { if (stream === current) connection.textContent = 'Live'; };
+    current.onerror = () => { if (stream === current) connection.textContent = 'Reconnecting…'; };
+    current.addEventListener('timeline', event => {
+      if (stream !== current) return;
+      timeline.replaceChildren();
+      JSON.parse(event.data).forEach(render);
+    });
+    current.onmessage = event => { if (stream === current) render(JSON.parse(event.data)); };
+  }
+  for (const button of document.querySelectorAll('[data-room]')) button.onclick = () => switchRoom(button.dataset.room);
+  mention.onclick = () => {
+    content.value = /^@bot(?![a-zA-Z0-9_-])/i.test(content.value) ? content.value.replace(/^@bot\s*/i, '') : `@bot ${content.value}`;
+    content.focus();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const postingRoom = room, draft = content.value, file = fileInput.files[0];
+    feedback.textContent = '';
+    if (!draft.trim() && !file) { feedback.textContent = 'Enter a message or attach a file.'; return; }
+    if (file?.size > 5 * 1024 * 1024) { feedback.textContent = 'Attachments are limited to 5 MiB.'; return; }
+    submit.disabled = true;
+    let waiting;
+    try {
+      const payload = { sender: sender.value, content: draft };
+      if (file) payload.attachment = { name: file.name, mime: file.type, data: await encodeFile(file) };
+      if (postingRoom === 'dm-default' || mentionPattern.test(draft)) {
+        stopWaiting(postingRoom, pending.get(postingRoom));
+        waiting = { start: Date.now(), timer: setTimeout(() => stopWaiting(postingRoom, waiting), 120_000) };
+        pending.set(postingRoom, waiting);
+        showPending();
+      }
+      const response = await fetch(`/api/rooms/${postingRoom}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (response.ok || response.status === 502) {
+        if (content.value === draft) content.value = '';
+        if (fileInput.files[0] === file) fileInput.value = '';
+      }
+      if (!response.ok) throw new Error((await response.json()).error);
+    } catch (error) {
+      stopWaiting(postingRoom, waiting);
+      if (room === postingRoom) feedback.textContent = error.message || 'Could not send the message.';
+    } finally { submit.disabled = false; }
+  };
+  switchRoom('dm-default');
+</script>
+</body>
+</html>

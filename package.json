@@ -1,0 +1,91 @@
+{
+  "name": "@nia-teams/bot",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Host multi-user agents with workspace providers and pluggable chat endpoints",
+  "engines": {
+    "node": ">=20.18.1 <21 || >=22"
+  },
+  "scripts": {
+    "test": "tsx --test --test-concurrency=2 test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts",
+    "demo": "tsx examples/local-web-chat/server.ts"
+  },
+  "dependencies": {
+    "@nia-teams/agent-core": "0.1.0",
+    "@nia-teams/ai": "0.1.0",
+    "ajv": "^8.20.0",
+    "e2b": "2.46.0",
+    "ioredis": "^5.8.2",
+    "jose": "^6.2.16",
+    "mongodb": "^6.20.0",
+    "undici": "^6.29.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "e2b": {
+      "glob": "^14.0.4",
+      "undici8": "npm:undici@^8.12.4"
+    }
+  },
+  "license": "MIT",
+  "files": [
+    "dist",
+    "agent",
+    "skills",
+    "examples",
+    ".env.example",
+    "README.md",
+    "README_CN.md",
+    "docs",
+    "API.md",
+    "AGENTS.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nia-teams/bot.git"
+  },
+  "homepage": "https://github.com/nia-teams/bot#readme",
+  "bugs": {
+    "url": "https://github.com/nia-teams/bot/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./adapters/webhook": {
+      "types": "./dist/adapters/webhook.d.ts",
+      "import": "./dist/adapters/webhook.js"
+    },
+    "./providers/local-fs": {
+      "types": "./dist/providers/local-fs.d.ts",
+      "import": "./dist/providers/local-fs.js"
+    },
+    "./providers/local-bwrap": {
+      "types": "./dist/providers/local-bwrap.d.ts",
+      "import": "./dist/providers/local-bwrap.js"
+    },
+    "./providers/openviking": {
+      "types": "./dist/providers/openviking.d.ts",
+      "import": "./dist/providers/openviking.js"
+    },
+    "./providers/aliyun-agenticfs": {
+      "types": "./dist/providers/aliyun-agenticfs.d.ts",
+      "import": "./dist/providers/aliyun-agenticfs.js"
+    }
+  }
+}
