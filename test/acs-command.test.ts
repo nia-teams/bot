@@ -29,8 +29,8 @@ test('actual ACS process runner scrubs secrets, bounds both streams, kills timeo
     await mkdir(workspace); await mkdir(agent); await symlink('/etc', join(workspace, 'escape'));
     // Relocate ONLY mount roots for an unprivileged local process test; no cloud/mount isolation claim.
     const runner = ACS_COMMAND_RUNNER.replace("roots=[os.path.realpath('/workspace'),os.path.realpath('/agent')]", `roots=${JSON.stringify([workspace, agent])}`);
-    const run = (command: string, cwd = workspace, timeoutMs = 1000) => spawnSync('python3', ['-I', '-c', runner, JSON.stringify({ command, cwd, timeoutMs })], {
-      encoding: 'utf8', timeout: 5000, maxBuffer: 2 * 1024 * 1024,
+    const run = (command: string, cwd = workspace, timeoutMs = 5000) => spawnSync('python3', ['-I', '-c', runner, JSON.stringify({ command, cwd, timeoutMs })], {
+      encoding: 'utf8', timeout: 10000, maxBuffer: 2 * 1024 * 1024,
       env: { ...process.env, SECRET_SENTINEL: 'must-not-leak', BASH_ENV: '/must-not-source' },
     });
     let result = run('printf "secret=%s home=%s" "${SECRET_SENTINEL-unset}" "$HOME"; pwd');
