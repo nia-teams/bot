@@ -461,8 +461,9 @@ test('OpenViking rejects writable root-owned ancestors and uses descriptor-only 
 
 test('production rejects shared sticky /tmp ancestors, without a root-owner exemption', async () => {
   // This test intentionally does not install fixture()'s virtual secure /tmp ancestor.
-  if ((Number((await realLstat('/tmp')).mode) & 0o022) === 0) return;
-  await assert.rejects(createOpenVikingDocStore({ rootDir: path.join(process.cwd(), 'must-not-create') }).find('sessions', {}), /Unsafe directory permissions/);
+  const sharedTmp = await realpath('/tmp');
+  if ((Number((await realLstat(sharedTmp)).mode) & 0o022) === 0) return;
+  await assert.rejects(createOpenVikingDocStore({ rootDir: path.join(sharedTmp, 'must-not-create') }).find('sessions', {}), /Unsafe directory permissions/);
 });
 
 test('hydration excludes transient artifacts; dehydration preserves old excluded data and stores memories only canonically', async t => {
