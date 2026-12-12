@@ -21,7 +21,7 @@
     "e2b": "2.46.0",
     "ioredis": "^5.8.2",
     "jose": "^6.2.16",
-    "mongodb": "^6.20.0",
+    "mongodb": "^7.9.0",
     "undici": "^6.29.1"
   },
   "devDependencies": {
